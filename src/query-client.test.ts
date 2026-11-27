@@ -458,6 +458,35 @@ describe("queryLogEvents", () => {
     expect(events).toHaveLength(6); // six 1000ms floor sub-windows, one event each
   });
 
+  // A rung at least as wide as the window would tile it as one window, the same
+  // query again: a same-window retry spent as if it were narrowing, which a caller
+  // reading a few minutes pays on every sampled read. Both the plain case and the
+  // one where windowEnd folds a last 1 ms window into the first are skipped.
+  it.each([6000, 5999])(
+    "skips a %pms rung that would not narrow a 6000ms window",
+    async (width) => {
+      const { fetchImpl, calls } = widthAwareFetch(2000);
+
+      const { maxAbrLevel } = await queryLogEventsTuned(
+        configWith(fetchImpl, {
+          fromMs: 0,
+          toMs: 5999,
+          chunkMs: 6000,
+          narrowWidthsMs: [width, 2000],
+          samplingRetries: 0,
+        }),
+      );
+
+      expect(maxAbrLevel).toBe(1);
+      expect(calls.map(timeframeOf)).toEqual([
+        { from: 0, to: 5999 },
+        { from: 0, to: 1999 },
+        { from: 2000, to: 3999 },
+        { from: 4000, to: 5999 },
+      ]);
+    },
+  );
+
   // An empty ladder disables narrowing entirely: a sampled chunk is accepted as incomplete on the
   // spot (its sampled events kept), the behavior before narrowing existed.
   it("accepts a sampled chunk without narrowing when the ladder is empty", async () => {

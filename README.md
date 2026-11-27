@@ -155,11 +155,14 @@ when each page was read; `utcDayWindow` marks such a window `sealed: false`.
 
 A sampled page is re-read twice, after 5 and 10 seconds. A chunk still sampled
 after that is re-read as six 10-minute windows, and any of those still sampled
-as ten 1-minute windows. A failed request (429, any 5xx, no response, or a body
-that could not be read) is re-read up to five times, after 2, 4, 8, 16 and 32
-seconds; any other status, or an answer with `success: false`, fails at once.
-The first request of a read is also repeated once on the control plane's
-first-call authentication flake.
+as ten 1-minute windows. The ladder skips any width that would re-read the whole
+window in a single request. A sampled window of a few minutes can go straight to
+1-minute windows.
+
+A failed request (429, any 5xx, no response, or a body that could not be read)
+is re-read up to five times, after 2, 4, 8, 16 and 32 seconds. Any other status,
+or an answer with `success: false`, fails at once. The first request of a read
+is also repeated once on the control plane's first-call authentication flake.
 
 The deadline is asked before every one of those requests. A retry whose wait
 would end past it is not started, a wait that ends past it anyway sends nothing,
