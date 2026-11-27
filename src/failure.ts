@@ -1,10 +1,11 @@
 // How a failed Cloudflare API call is read: the body text of a response that
-// already failed, and the shape of the control plane's "first hit" flake.
+// already failed, and the shape of the control plane's "first hit" flake. The
+// read uses both, and both are exported for a caller's own Cloudflare API calls,
+// which meet the same failures.
 
-// Only ever called on the error path, to enrich an already-failing (non-2xx)
-// response with its body before throwing. A failed body read must not throw
-// itself: that would replace the HTTP status, the primary diagnostic, with a
-// less informative read error. It degrades to a sentinel instead.
+// Use on the error path to enrich a non-2xx response with its body before
+// throwing. A failed body read degrades to a sentinel so it cannot replace
+// the HTTP status, the primary diagnostic, with a less informative read error.
 export async function safeReadText(response: Response): Promise<string> {
   try {
     return await response.text();
@@ -13,11 +14,13 @@ export async function safeReadText(response: Response): Promise<string> {
   }
 }
 
-// The first control-plane call in a fresh process often answers HTTP 401,
-// envelope code 10000, or a generic "Authentication error", with a token that
-// succeeds verbatim on the immediate retry. The shapes are deliberately narrow:
-// a real outage or a schema change (a 5xx, code 7000) must surface at once, not
-// be masked by a retry.
+/**
+ * Looks for a first-request authentication flake in an Error's message.
+ * When the failure has a structured signal, pass just `HTTP <status>` for an
+ * HTTP failure or `[<code>]` for an envelope entry. When only an authentication
+ * message is available, pass that message on its own. Keep response bodies and
+ * other diagnostics separate because the matcher scans the entire message.
+ */
 export function isCloudflareFirstHitFlake(err: unknown): boolean {
   if (!(err instanceof Error)) {
     return false;

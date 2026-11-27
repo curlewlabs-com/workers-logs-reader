@@ -12,10 +12,10 @@
 // be read from, which is treated as incomplete, never as full resolution.
 export const ABR_LEVEL_UNKNOWN = -1;
 
-// The worse (less complete) of two levels, for the window-wide maximum a caller
-// judges by. ABR_LEVEL_UNKNOWN dominates any real level; otherwise the higher
-// level wins. Math.max would let the -1 sentinel lose to any real level and mask
-// an unreadable page.
+// The worse (less complete) of two levels, for the window-wide maximum the read
+// reports and a caller judges by. ABR_LEVEL_UNKNOWN dominates any real level;
+// otherwise the higher level wins. Math.max would let the -1 sentinel lose to any
+// real level and mask an unreadable page.
 export function worseAbrLevel(a: number, b: number): number {
   if (a === ABR_LEVEL_UNKNOWN || b === ABR_LEVEL_UNKNOWN) {
     return ABR_LEVEL_UNKNOWN;
