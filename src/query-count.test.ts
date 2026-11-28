@@ -116,14 +116,29 @@ test("narrowed reads keep disjoint inclusive endpoints and accumulate full-resol
     pageResponse(["first"]),
     pageResponse(["end"]),
   );
-  expect(await queryLogEventCount({ ...config, toMs: 61_000 })).toEqual({
+  expect(await queryLogEventCount({ ...config, toMs: 61_001 })).toEqual({
     kind: "full_resolution",
     count: 2,
   });
   expect(requests.slice(3).map(({ timeframe }) => timeframe)).toEqual([
     { from: 1000, to: 60_999 },
-    { from: 61_000, to: 61_000 },
+    { from: 61_000, to: 61_001 },
   ]);
+});
+
+test("a point-width tail keeps the transport refusal", async () => {
+  const { config, requests } = script(
+    ...sampledWindow(),
+    pageResponse([]),
+    jsonResponse({
+      success: false,
+      errors: [{ message: "from must be earlier than to" }],
+    }),
+  );
+  await expect(queryLogEventCount({ ...config, toMs: 61_000 })).rejects.toThrow(
+    "from must be earlier than to",
+  );
+  expect(requests.at(-1)?.timeframe).toEqual({ from: 61_000, to: 61_000 });
 });
 
 test("early narrowed evidence includes preceding full-resolution slices", async () => {
