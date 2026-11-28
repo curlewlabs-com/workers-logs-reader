@@ -84,8 +84,11 @@
 // shapes, a recording sleep, and a fake clock.
 
 import { worseAbrLevel } from "./abr";
+import { buildEventQueryBody, type LogsFilter } from "./event-query";
 import { isCloudflareFirstHitFlake, safeReadText } from "./failure";
 import { interpretQueryResponse } from "./response";
+
+export type { LogsFilter } from "./event-query";
 
 export type FetchLike = (
   input: string,
@@ -140,14 +143,6 @@ export interface LogsQueryConfig {
   onPage?: (events: readonly unknown[]) => void;
 }
 
-// One field an event must match: the event's `key` field, a string, equal to
-// `value`. Keys are the API's field paths, such as `$metadata.service` or
-// `$workers.scriptVersion.id`.
-export interface LogsFilter {
-  key: string;
-  value: string;
-}
-
 // The read's internal settings, each with the default below. Tests set them to
 // drive the multi-chunk, multi-page and retry paths with small values; they are
 // not part of the package's interface.
@@ -186,7 +181,6 @@ export interface QueryTuning {
 
 export type TunedConfig = LogsQueryConfig & QueryTuning;
 
-const DATASET = "cloudflare-workers";
 const DEFAULT_PAGE_LIMIT = 1000;
 const DEFAULT_MAX_PAGES = 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -782,58 +776,6 @@ async function fetchPage(
       }
     }
   }
-}
-
-export function buildEventQueryBody(
-  config: Pick<LogsQueryConfig, "dataset" | "needle" | "filters">,
-  fromMs: number,
-  toMs: number,
-  pageLimit: number,
-  cursor: string | undefined,
-  queryId = "workers-logs-reader",
-): Record<string, unknown> {
-  // `parameters.datasets` is required for an ad-hoc query - without it the API
-  // tries to resolve `queryId` as a saved query and returns "Query not found".
-  // Unnarrowed, the query is account-wide and window-scoped only (timeframe +
-  // dataset): every Worker's events in the window come in one stream, which
-  // events.ts partitionEventsByService can split afterward. The client adds no
-  // service or invocation-type filter of its own - either would silently drop
-  // whole Workers or the cron/Durable Object events. `config.needle` and
-  // `config.filters` are the narrowing the API applies, and only a caller asking a
-  // narrower question sets them.
-  const filters = config.filters ?? [];
-  const body: Record<string, unknown> = {
-    // A label only: with `parameters` given inline, the API runs the query as
-    // sent and does not look the id up.
-    queryId,
-    view: "events",
-    limit: pageLimit,
-    // The per-chunk sub-window, not the full day - a narrow window is what holds the
-    // query at abr_level=1 (full resolution). See queryLogEvents.
-    timeframe: { from: fromMs, to: toMs },
-    parameters: {
-      datasets: [config.dataset ?? DATASET],
-      ...(config.needle !== undefined
-        ? { needle: { value: config.needle, isRegex: false, matchCase: true } }
-        : {}),
-      ...(filters.length > 0
-        ? {
-            filterCombination: "and",
-            filters: filters.map(({ key, value }) => ({
-              key,
-              operation: "eq",
-              type: "string",
-              value,
-            })),
-          }
-        : {}),
-    },
-  };
-  if (cursor !== undefined) {
-    body.offset = cursor;
-    body.offsetDirection = "next";
-  }
-  return body;
 }
 
 async function fetchPageOnce(
