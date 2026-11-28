@@ -16,10 +16,11 @@ export async function safeReadText(response: Response): Promise<string> {
 
 /**
  * Looks for a first-request authentication flake in an Error's message.
- * When the failure has a structured signal, pass just `HTTP <status>` for an
- * HTTP failure or `[<code>]` for an envelope entry. When only an authentication
- * message is available, pass that message on its own. Keep response bodies and
- * other diagnostics separate because the matcher scans the entire message.
+ * Pass `new Error("HTTP " + status)` for an HTTP failure or
+ * `new Error("[" + code + "]")` for an envelope entry. When the service only
+ * supplies an authentication message, pass `new Error(message)`. Keep
+ * response bodies and other diagnostics separate because the matcher scans
+ * the entire message.
  */
 export function isCloudflareFirstHitFlake(err: unknown): boolean {
   if (!(err instanceof Error)) {
