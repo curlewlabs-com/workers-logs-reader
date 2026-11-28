@@ -1,8 +1,8 @@
 // Reads event counts as reported by Workers Observability with bounded sampling recovery.
 
 import { ABR_LEVEL_UNKNOWN } from "./abr";
+import { buildEventQueryBody } from "./event-query";
 import {
-  buildEventQueryBody,
   DEFAULT_SAMPLING_BACKOFF_MS,
   DEFAULT_SAMPLING_RETRIES,
   type LogsQueryConfig,
@@ -22,6 +22,9 @@ export interface LogsCountConfig
   queryId?: string;
   readPage: (body: Record<string, unknown>) => Promise<LogsPage>;
   assertEvent?: (event: unknown) => void;
+  // Runs after an incomplete broad window or a narrowed slice returns a count.
+  // A page-limit refusal precedes this check. True must stay true as that
+  // window or slice's lower bound grows.
   isConclusive?: (count: number) => boolean;
 }
 

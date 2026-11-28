@@ -112,7 +112,12 @@ an optional literal needle and ANDed string equality filters. Supply a
 and returns `interpretQueryResponse` of the decoded JSON. This keeps HTTP
 timeouts and transport retries with the caller. An optional `assertEvent` can
 reject an unexpected event, and an optional `isConclusive(count)` can stop once
-the observed events answer a question such as whether any match exists.
+the observed events answer a question such as whether any match exists. The
+predicate receives the current window or slice count as a lower bound. It runs
+after an incomplete broad read or after a narrowed slice returns a count. A
+page-limit refusal can come first. Use a predicate that stays true as more
+matches are found. The returned count can include earlier slices even though the
+predicate sees the current slice alone.
 
 - `full_resolution` counts what the API reported at full resolution, read to the
   end.
@@ -123,8 +128,9 @@ the observed events answer a question such as whether any match exists.
   from the page limit.
 
 The read uses `deadlineMs` on the same clock as `now` to budget adaptive
-sampling retries and the start of narrower slices. The caller's transport
-continues to govern in-flight requests.
+sampling sleeps and the start of narrower slices. A sampling retry can start
+after the deadline if its sleep wakes late, and an entered window can continue
+paging. Set the caller's transport timeout separately.
 
 ### The token
 
@@ -179,7 +185,7 @@ or envelope code in shared diagnostics. `safeReadText(response)` returns the raw
 response text or a sentinel if the body cannot be read. Redact sensitive content
 before including any of that text in shared diagnostics.
 
-## How it works
+## How collecting works
 
 Paging is safe against the classic miss-or-duplicate bug of paging a table that
 is being written: the cursor is the last event's `$metadata.id`, an immutable

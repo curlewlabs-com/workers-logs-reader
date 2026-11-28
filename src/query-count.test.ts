@@ -47,6 +47,8 @@ test("retries a sampled page before counting and carries scope and cursor throug
     ...positive,
     needle: "ready",
     filters,
+    assertEvent: (event) =>
+      expect(event).not.toMatchObject({ $metadata: { id: "discarded" } }),
   });
   expect(result).toEqual({ kind: "full_resolution", count: 102 });
   expect(clock.delays).toEqual([5000]);
@@ -111,17 +113,51 @@ test.each([
 test("narrowed reads keep disjoint inclusive endpoints and accumulate full-resolution slices", async () => {
   const { config, requests } = script(
     ...sampledWindow(),
-    pageResponse([]),
+    pageResponse(["first"]),
     pageResponse(["end"]),
   );
   expect(await queryLogEventCount({ ...config, toMs: 61_000 })).toEqual({
     kind: "full_resolution",
-    count: 1,
+    count: 2,
   });
   expect(requests.slice(3).map(({ timeframe }) => timeframe)).toEqual([
     { from: 1000, to: 60_999 },
     { from: 61_000, to: 61_000 },
   ]);
+});
+
+test("early narrowed evidence includes preceding full-resolution slices", async () => {
+  const { config, requests } = script(
+    ...sampledWindow(),
+    pageResponse(["earlier"]),
+    pageResponse(["also-earlier"]),
+    pageResponse(["hit-1", "hit-2"]),
+    pageResponse(["later"]),
+  );
+  expect(
+    await queryLogEventCount({
+      ...config,
+      isConclusive: (count) => count >= 2,
+    }),
+  ).toEqual({ kind: "conclusive", count: 4, abrLevel: 1 });
+  expect(requests).toHaveLength(6);
+});
+
+test("each narrower window can use its own page budget", async () => {
+  const fullPages = Array.from({ length: 19 }, (_, number) =>
+    pageResponse(fullPage.map((id) => `page-${number}-${id}`)),
+  );
+  const { config, requests } = script(
+    ...sampledWindow(),
+    pageResponse(["first-slice"]),
+    ...fullPages,
+    pageResponse(["end"]),
+  );
+  expect(await queryLogEventCount({ ...config, toMs: 120_999 })).toEqual({
+    kind: "full_resolution",
+    count: 1902,
+  });
+  expect(requests).toHaveLength(24);
 });
 
 test("a missing cursor refuses and a continuing full page consumes the page budget", async () => {
@@ -144,19 +180,30 @@ test("a missing cursor refuses and a continuing full page consumes the page budg
   expect(requests).toHaveLength(20);
 });
 
-test("a rejected event cannot contribute evidence", async () => {
-  const { config, requests } = script(pageResponse(["foreign"]));
-  await expect(
-    queryLogEventCount({
-      ...config,
-      ...positive,
-      assertEvent: () => {
-        throw new Error("unexpected event");
-      },
-    }),
-  ).rejects.toThrow("unexpected event");
-  expect(requests).toHaveLength(1);
-});
+test.each([1, 4, -1])(
+  "a rejected event cannot contribute evidence at level %s",
+  async (level) => {
+    const pages =
+      level === 4
+        ? Array.from({ length: 3 }, () => pageResponse(["foreign"], level))
+        : [
+            level === 1
+              ? pageResponse(["foreign"])
+              : pageResponseNoStats(["foreign"]),
+          ];
+    const { config, requests } = script(...pages);
+    await expect(
+      queryLogEventCount({
+        ...config,
+        ...positive,
+        assertEvent: () => {
+          throw new Error("unexpected event");
+        },
+      }),
+    ).rejects.toThrow("unexpected event");
+    expect(requests).toHaveLength(pages.length);
+  },
+);
 
 test("the deadline stops new slices and sampling sleeps, while base requests still finish", async () => {
   const late = script(pageResponse([]));
