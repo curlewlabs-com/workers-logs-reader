@@ -132,6 +132,10 @@ sampling sleeps and the start of narrower slices. A sampling retry can start
 after the deadline if its sleep wakes late, and an entered window can continue
 paging. Set the caller's transport timeout separately.
 
+Cloudflare requires `fromMs < toMs` for a request. If narrowing leaves a slice
+with equal endpoints, the transport can refuse that slice. See the
+[telemetry query parameters](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/).
+
 ### The token
 
 The token needs to read the account's Workers Observability data. A token with
