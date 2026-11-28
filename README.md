@@ -67,7 +67,7 @@ ships TypeScript source, so it needs a runtime or bundler that compiles
 TypeScript, such as Bun:
 
 ```sh
-bun add https://github.com/curlewlabs-com/workers-logs-reader/releases/download/v0.1.1/curlewlabs-com-workers-logs-reader-0.1.1.tgz
+bun add https://github.com/curlewlabs-com/workers-logs-reader/releases/download/v0.2.0/curlewlabs-com-workers-logs-reader-0.2.0.tgz
 ```
 
 The lockfile records the tarball's integrity, and each release is immutable.
@@ -144,6 +144,18 @@ fixed; the comments in `src/query-client.ts` say why each is what it is.
 A chunk that fails after earlier chunks succeeded throws
 `PartialLogsQueryError`, which carries the events already read and the range
 that failed. A failure before any event was read throws as itself.
+
+### Inspect Cloudflare request failures
+
+Use `isCloudflareFirstHitFlake` to decide whether to retry a failed first
+control-plane request once. Pass `new Error("HTTP " + status)` for an HTTP
+failure or `new Error("[" + code + "]")` for an envelope entry. For a standalone
+authentication message, use `new Error(message)`.
+
+Keep response diagnostics separate from classifier inputs. Use the HTTP status
+or envelope code in shared diagnostics. `safeReadText(response)` returns the raw
+response text or a sentinel if the body cannot be read. Redact sensitive content
+before including any of that text in shared diagnostics.
 
 ## How it works
 
