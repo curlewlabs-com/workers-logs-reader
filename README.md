@@ -151,7 +151,7 @@ accepted permission for the endpoint. The token goes only to
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `accountId`, `apiToken` | Every call names the account and carries a token.                                                                                                                                                                                                                                                                                                                |
 | `fetchImpl`, `sleep`    | The package makes no call and waits on no timer of its own: it runs wherever you can hand it a `fetch`, and tests run without the network.                                                                                                                                                                                                                       |
-| `now`, `healDeadlineMs` | Healing a heavily sampled day can take many minutes. The read checks the deadline before starting a healing request or retry. A sampled window whose recovery runs out of time keeps its sampled result. Allow time for the base pass over each chunk and use `fetchImpl` to supply any transport timeout.                                                       |
+| `now`, `healDeadlineMs` | The deadline gates new healing requests and retries. Allow time for the base pass over each chunk and set any transport timeout through `fetchImpl`.                                                                                                                                                                                                             |
 | `needle` (optional)     | The API's own full-text match, for one request's or one identity's events out of a short window. Unset, every event is read.                                                                                                                                                                                                                                     |
 | `filters` (optional)    | Fields every event must match, each a `{ key, value }` string equality, all of them together: one Worker's events (`$metadata.service`) or one deployed version's (`$workers.scriptVersion.id`). They combine with a `needle`, and every page, retry and narrower window carries them. Unset, every event is read.                                               |
 | `dataset` (optional)    | The dataset to read: the Workers log events by default, or another the API holds, such as trace spans.                                                                                                                                                                                                                                                           |
@@ -208,12 +208,15 @@ is re-read up to five times, after 2, 4, 8, 16 and 32 seconds. The opening page
 also gets one retry if the error matches the control plane's first-hit
 authentication flake.
 
-The deadline is asked before every one of those requests. A retry whose wait
-would end past it is not started, a wait that ends past it anyway sends nothing,
-and a window whose narrowing it interrupts, a chunk or a 10-minute piece of one,
-keeps its own sampled read, which covers all of it, in place of the narrower
-windows read so far. An in-flight request can finish after the deadline, and a
-failed request whose retries are exhausted still throws.
+The deadline gates new healing requests and retries. Retries with backoff check
+the clock before and after the wait. If the deadline skips a sampled page's next
+sampling retry or cuts short a narrower scan, the collector keeps the earlier
+sampled result for that page or window.
+
+A request already in flight can finish after the deadline. If it fails and its
+retries are unavailable or exhausted, the read throws even during healing. A
+`PartialLogsQueryError` carries events from earlier completed chunks when the
+reader had collected any.
 
 The source files say why each step is what it is: `src/query-client.ts` for the
 read, `src/query-request.ts` for request retries, and `src/abr.ts` for the
