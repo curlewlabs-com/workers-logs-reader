@@ -159,7 +159,8 @@ accepted permission for the endpoint. The token goes only to
 | `onPage` (optional)     | For a caller that only folds the events, summing sizes or counting: each page goes to the callback and is not kept. The read is then a single pass, one request per page with no retry of a sampled page and no narrowing, so it costs one read of the window; `maxAbrLevel` still says whether any page was sampled, and a sampled read is reported unresolved. |
 
 The chunk width, page size, retry counts, backoffs and narrowing widths are
-fixed; the comments in `src/query-client.ts` say why each is what it is.
+fixed. See [the collecting reader](src/query-client.ts) for window and sampling
+choices, and [the request layer](src/query-request.ts) for HTTP retry defaults.
 
 ### What comes back
 
@@ -215,7 +216,8 @@ keeps its own sampled read, which covers all of it, in place of the narrower
 windows read so far.
 
 The source files say why each step is what it is: `src/query-client.ts` for the
-read, `src/abr.ts` for the sampling verdict.
+read, `src/query-request.ts` for request retries, and `src/abr.ts` for the
+sampling verdict.
 
 ## Requirements
 
