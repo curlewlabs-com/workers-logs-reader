@@ -205,8 +205,8 @@ const DEFAULT_CHUNK_MS = HOUR_MS;
 // exponential backoff (DEFAULT_SAMPLING_BACKOFF_MS, then x2, ... - so 5s then 10s at the
 // defaults), not an aggressive hammer. Sampling that persists past the retries goes to the
 // narrowing rung below.
-const DEFAULT_SAMPLING_RETRIES = 2;
-const DEFAULT_SAMPLING_BACKOFF_MS = 5000;
+export const DEFAULT_SAMPLING_RETRIES = 2;
+export const DEFAULT_SAMPLING_BACKOFF_MS = 5000;
 
 // Window-narrowing ladder - the second rung of the sampling defense, below the same-window
 // retry above. If a 1-hour chunk is STILL downsampled after its retries, the sampling is not a
@@ -784,16 +784,14 @@ async function fetchPage(
   }
 }
 
-async function fetchPageOnce(
-  config: TunedConfig,
+export function buildEventQueryBody(
+  config: Pick<LogsQueryConfig, "dataset" | "needle" | "filters">,
   fromMs: number,
   toMs: number,
   pageLimit: number,
   cursor: string | undefined,
-): Promise<ReturnType<typeof interpretQueryResponse>> {
-  const url =
-    `https://api.cloudflare.com/client/v4/accounts/${config.accountId}` +
-    `/workers/observability/telemetry/query`;
+  queryId = "workers-logs-reader",
+): Record<string, unknown> {
   // `parameters.datasets` is required for an ad-hoc query - without it the API
   // tries to resolve `queryId` as a saved query and returns "Query not found".
   // Unnarrowed, the query is account-wide and window-scoped only (timeframe +
@@ -807,7 +805,7 @@ async function fetchPageOnce(
   const body: Record<string, unknown> = {
     // A label only: with `parameters` given inline, the API runs the query as
     // sent and does not look the id up.
-    queryId: "workers-logs-reader",
+    queryId,
     view: "events",
     limit: pageLimit,
     // The per-chunk sub-window, not the full day - a narrow window is what holds the
@@ -831,10 +829,30 @@ async function fetchPageOnce(
         : {}),
     },
   };
-  if (cursor) {
+  if (cursor !== undefined) {
     body.offset = cursor;
     body.offsetDirection = "next";
   }
+  return body;
+}
+
+async function fetchPageOnce(
+  config: TunedConfig,
+  fromMs: number,
+  toMs: number,
+  pageLimit: number,
+  cursor: string | undefined,
+): Promise<ReturnType<typeof interpretQueryResponse>> {
+  const url =
+    `https://api.cloudflare.com/client/v4/accounts/${config.accountId}` +
+    `/workers/observability/telemetry/query`;
+  const body = buildEventQueryBody(
+    config,
+    fromMs,
+    toMs,
+    pageLimit,
+    cursor || undefined,
+  );
   let response: Response;
   try {
     response = await config.fetchImpl(url, {

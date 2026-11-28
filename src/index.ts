@@ -16,3 +16,8 @@ export {
   type LogsQueryResult,
 } from "./query-client";
 export { interpretQueryResponse, type LogsPage } from "./response";
+export {
+  queryLogEventCount,
+  type LogsCountConfig,
+  type LogsCountResult,
+} from "./query-count";
