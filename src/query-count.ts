@@ -22,8 +22,9 @@ export interface LogsCountConfig
   queryId?: string;
   readPage: (body: Record<string, unknown>) => Promise<LogsPage>;
   assertEvent?: (event: unknown) => void;
-  // The current window or slice count is a lower bound. If the predicate is
-  // true, it must stay true when more matching events are found.
+  // Runs after an incomplete broad window or a narrowed slice returns a count.
+  // A page-limit refusal precedes this check. True must stay true as that
+  // window or slice's lower bound grows.
   isConclusive?: (count: number) => boolean;
 }
 

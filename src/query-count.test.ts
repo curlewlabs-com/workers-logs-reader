@@ -130,6 +130,7 @@ test("early narrowed evidence includes preceding full-resolution slices", async 
   const { config, requests } = script(
     ...sampledWindow(),
     pageResponse(["earlier"]),
+    pageResponse(["also-earlier"]),
     pageResponse(["hit-1", "hit-2"]),
     pageResponse(["later"]),
   );
@@ -138,8 +139,8 @@ test("early narrowed evidence includes preceding full-resolution slices", async 
       ...config,
       isConclusive: (count) => count >= 2,
     }),
-  ).toEqual({ kind: "conclusive", count: 3, abrLevel: 1 });
-  expect(requests).toHaveLength(5);
+  ).toEqual({ kind: "conclusive", count: 4, abrLevel: 1 });
+  expect(requests).toHaveLength(6);
 });
 
 test("each narrower window can use its own page budget", async () => {
@@ -148,14 +149,15 @@ test("each narrower window can use its own page budget", async () => {
   );
   const { config, requests } = script(
     ...sampledWindow(),
+    pageResponse(["first-slice"]),
     ...fullPages,
     pageResponse(["end"]),
   );
-  expect(await queryLogEventCount({ ...config, toMs: 60_999 })).toEqual({
+  expect(await queryLogEventCount({ ...config, toMs: 120_999 })).toEqual({
     kind: "full_resolution",
-    count: 1901,
+    count: 1902,
   });
-  expect(requests).toHaveLength(23);
+  expect(requests).toHaveLength(24);
 });
 
 test("a missing cursor refuses and a continuing full page consumes the page budget", async () => {
@@ -178,13 +180,17 @@ test("a missing cursor refuses and a continuing full page consumes the page budg
   expect(requests).toHaveLength(20);
 });
 
-test.each([4, -1])(
-  "a rejected event cannot contribute incomplete evidence at level %s",
+test.each([1, 4, -1])(
+  "a rejected event cannot contribute evidence at level %s",
   async (level) => {
     const pages =
       level === 4
         ? Array.from({ length: 3 }, () => pageResponse(["foreign"], level))
-        : [pageResponseNoStats(["foreign"])];
+        : [
+            level === 1
+              ? pageResponse(["foreign"])
+              : pageResponseNoStats(["foreign"]),
+          ];
     const { config, requests } = script(...pages);
     await expect(
       queryLogEventCount({

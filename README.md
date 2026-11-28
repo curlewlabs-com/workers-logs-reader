@@ -113,9 +113,11 @@ and returns `interpretQueryResponse` of the decoded JSON. This keeps HTTP
 timeouts and transport retries with the caller. An optional `assertEvent` can
 reject an unexpected event, and an optional `isConclusive(count)` can stop once
 the observed events answer a question such as whether any match exists. The
-predicate receives the current window or slice count as a lower bound. It must
-stay true as more matches are found, as with `count > 0`. The returned count can
-include earlier slices even though the predicate sees the current slice alone.
+predicate receives the current window or slice count as a lower bound. It runs
+after an incomplete broad read or after a narrowed slice returns a count. A
+page-limit refusal can come first. Use a predicate that stays true as more
+matches are found. The returned count can include earlier slices even though the
+predicate sees the current slice alone.
 
 - `full_resolution` counts what the API reported at full resolution, read to the
   end.
