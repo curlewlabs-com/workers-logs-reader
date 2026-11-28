@@ -627,6 +627,44 @@ describe("queryLogEvents", () => {
     expect(timeframeOf(calls[0]!)).toEqual({ from: 0, to: 5999 });
   });
 
+  // The last retry can finish past the deadline. Callers need to know whether
+  // that deadline prevented a narrower read before interpreting the sampled result.
+  it.each([
+    { widths: [6000, 5999], budgetExhausted: false },
+    { widths: [6000, 2000], budgetExhausted: true },
+  ])(
+    "reports healBudgetExhausted=$budgetExhausted with widths $widths after the last retry passes the deadline",
+    async ({ widths, budgetExhausted }) => {
+      const { now, sleep, advance, delays } = clockedSleep();
+      const { fetchImpl, calls } = recordingFetch((_url, index) => {
+        advance(2);
+        return pageResponse([index === 0 ? "initial" : "retried"], 100);
+      });
+
+      const result = await queryLogEventsTuned(
+        configWith(fetchImpl, {
+          fromMs: 0,
+          toMs: 5999,
+          chunkMs: 6000,
+          narrowWidthsMs: [...widths],
+          samplingRetries: 1,
+          sleep,
+          now,
+          healDeadlineMs: 5003,
+        }),
+      );
+
+      expect(delays).toEqual([5000]);
+      expect(calls.map(timeframeOf)).toEqual([
+        { from: 0, to: 5999 },
+        { from: 0, to: 5999 },
+      ]);
+      expect(result.events).toMatchObject([{ $metadata: { id: "retried" } }]);
+      expect(result.maxAbrLevel).toBe(100);
+      expect(result.healBudgetExhausted).toBe(budgetExhausted);
+    },
+  );
+
   // A fan-out the deadline interrupts used to give each of the remaining narrower windows its
   // first read anyway. Each request here takes 1000 on the clock: the hour's read ends at 1000,
   // the first narrower window's at 2000, the second's at 3000, past the 2500 deadline, so the

@@ -155,8 +155,8 @@ when each page was read; `utcDayWindow` marks such a window `sealed: false`.
 
 A sampled page is re-read twice, after 5 and 10 seconds. A chunk still sampled
 after that is re-read as six 10-minute windows, and any of those still sampled
-as ten 1-minute windows. The ladder skips any width that would re-read the whole
-window in a single request. A sampled window of a few minutes can go straight to
+as ten 1-minute windows. The ladder skips any width that yields one tile
+covering the entire window. A sampled window of a few minutes can go straight to
 1-minute windows.
 
 A failed request (429, any 5xx, no response, or a body that could not be read)
