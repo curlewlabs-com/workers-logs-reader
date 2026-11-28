@@ -1,8 +1,9 @@
 // The read of a window of Workers Observability events from the telemetry/query
 // API, paged to exhaustion and defended against the API's adaptive sampling.
 // Returns the events as one array, with the worst sampling level any page
-// reported. If a later chunk fails, PartialLogsQueryError keeps the chunks that
-// completed without letting an incomplete read look successful.
+// reported. A failed chunk throws so an incomplete read cannot look successful.
+// PartialLogsQueryError carries events when completed chunks contributed them to
+// the collected result.
 //
 // The guarantees below are stated for reading a whole UTC day of every Worker in
 // an account, which is what the client is sized for. `needle`, `filters` and
@@ -56,7 +57,7 @@
 // window keeping its own sampled read. The read then accepts what it has as incomplete. The base
 // per-chunk traversal (one paginated pass) is NEVER time-boxed, so the deadline only drops heal
 // *attempts*, never a span's only read. The base pass and any request already in flight
-// can run past the deadline.
+// can run past the deadline. A request failure during recovery can abort the current chunk.
 // Only sampling the heal leaves unresolved - surviving the 1-minute floor, or still present when
 // the heal budget is spent - reaches the caller as abr_level > 1. Those are NOT the same signal,
 // so the result carries a `healBudgetExhausted` flag that distinguishes them: floor-survived
@@ -102,14 +103,9 @@ export interface LogsQueryConfig {
   // a Worker's fetch, Bun's or Node's each fits without a cast.
   fetchImpl: FetchLike;
   sleep: (ms: number) => Promise<void>;
-  // Injected monotonic clock + wall-clock deadline that BOUND the adaptive-sampling heal work
-  // (same-window retry backoff + narrowing fan-out) and every retry - see pastHealDeadline and
-  // the file header. No heal or retry request is sent at or past healDeadlineMs, and the sampled
-  // data is accepted as incomplete; the base per-chunk traversal (one paginated pass) is never
-  // cut off, so bounding the heal drops heal attempts, never events. Required, like fetchImpl
-  // and sleep, so a forgotten deadline is a compile error rather than a silent unbounded run.
-  // Set it under whatever time limit the caller runs within, with room for one pass over the
-  // chunks not yet read; tests pass an Infinity deadline for unbounded healing.
+  // Use the same monotonic time base for both fields so healing and retries can
+  // share a budget. Leave time for the base pass over each chunk and for requests
+  // already in flight. See pastHealDeadline and the file header.
   now: () => number;
   healDeadlineMs: number;
   // Free-text substring the API matches over the whole event, narrowing the result
