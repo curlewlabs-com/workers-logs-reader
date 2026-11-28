@@ -55,8 +55,8 @@
 // overran it sends nothing, and a narrowing fan-out the deadline interrupts is abandoned, the
 // window keeping its own sampled read. The read then accepts what it has as incomplete. The base
 // per-chunk traversal (one paginated pass) is NEVER time-boxed, so the deadline only drops heal
-// *attempts*, never a span's only read; what can still run past it is that one pass over each
-// chunk not yet read.
+// *attempts*, never a span's only read. The base pass and any request already in flight
+// can run past the deadline.
 // Only sampling the heal leaves unresolved - surviving the 1-minute floor, or still present when
 // the heal budget is spent - reaches the caller as abr_level > 1. Those are NOT the same signal,
 // so the result carries a `healBudgetExhausted` flag that distinguishes them: floor-survived
@@ -81,15 +81,12 @@ import {
   fetchPage,
   fetchPageWithFirstHitRetry,
   pastHealDeadline,
+  type FetchLike,
 } from "./query-request";
 import type { LogsPage } from "./response";
 
 export type { LogsFilter } from "./event-query";
-
-export type FetchLike = (
-  input: string,
-  init?: RequestInit,
-) => Promise<Response>;
+export type { FetchLike } from "./query-request";
 
 export interface LogsQueryConfig {
   accountId: string;

@@ -6,25 +6,40 @@
 
 import { buildEventQueryBody } from "./event-query";
 import { isCloudflareFirstHitFlake, safeReadText } from "./failure";
-import type { TunedConfig } from "./query-client";
 import { interpretQueryResponse } from "./response";
+
+export type FetchLike = (
+  input: string,
+  init?: RequestInit,
+) => Promise<Response>;
+
+interface HealDeadline {
+  now: () => number;
+  healDeadlineMs: number;
+}
+
+type PageRequestConfig = HealDeadline &
+  Parameters<typeof buildEventQueryBody>[0] & {
+    accountId: string;
+    apiToken: string;
+    fetchImpl: FetchLike;
+    sleep: (ms: number) => Promise<void>;
+    transientRetries?: number;
+    transientBackoffMs?: number;
+  };
 
 // Transient-failure retry - the lowest rung, below the sampling ladder. A single page fetch
 // that fails outright (rather than returning a downsampled page) is re-issued a few times with
 // exponential backoff on the theory that the control plane hiccupped, not that the query is wrong.
 // Deliberately more generous than the sampling retry (more attempts): losing a whole day's read
 // to one blip costs more than a minute of backoff, and the query is a read-only idempotent keyset
-// pull, so re-issuing is free of correctness risk. Still doubly bounded - this attempt count AND the
-// shared healDeadlineMs - so a sustained outage fails the read inside the caller's time limit,
-// never hangs. 2s, 4s, 8s, 16s, 32s at the defaults (~62s of backoff across the default retry count).
+// pull, so re-issuing is free of correctness risk. The attempt count and shared healDeadlineMs
+// bound how long an outage can keep scheduling retries.
 const DEFAULT_TRANSIENT_RETRIES = 5;
 const DEFAULT_TRANSIENT_BACKOFF_MS = 2000;
 
-// HTTP statuses that are transient control-plane blips on this idempotent query, worth re-issuing:
-// 429 (rate-limited) and every 5xx, Cloudflare's own 52x edge errors included. Every OTHER
-// non-2xx - 400/401/403/404 etc. - is a definitive verdict (bad token, missing scope, wrong URL)
-// that a retry cannot fix and must surface at once. 401 in particular is left to the
-// first-hit-flake retry (isCloudflareFirstHitFlake), which owns the run's opening auth wobble.
+// Reserve transient backoff for rate limits and server failures, including Cloudflare's
+// 52x edge errors. The opening-page auth retry uses its own classifier.
 function isTransientStatus(status: number): boolean {
   return status === 429 || (status >= 500 && status <= 599);
 }
@@ -53,20 +68,14 @@ class LogsQueryTransportError extends Error {
   }
 }
 
-// True once the run has spent its wall-clock budget for HEALING adaptive sampling (retry
-// backoff + narrowing fan-out), or will have spent it `afterMs` from now - the end of a wait a
-// retry is about to start. Every heal or retry request asks first, so none goes out past the
-// deadline: the sampled data is accepted as incomplete, and the caller still gets the read back
-// inside its own time limit instead of being killed mid-fan-out. Only bounds heal attempts - the
-// base per-chunk traversal is never gated on it, so no events are dropped. now/healDeadlineMs
-// are required (see LogsQueryConfig), so there is no half-configured or time-blind state; tests
-// pass an Infinity deadline for unbounded healing.
-export function pastHealDeadline(config: TunedConfig, afterMs = 0): boolean {
+// A retry checks the projected start before sleeping because that time can already
+// fall outside the budget. Recheck the clock after sleeping because timers can wake late.
+export function pastHealDeadline(config: HealDeadline, afterMs = 0): boolean {
   return config.now() + afterMs >= config.healDeadlineMs;
 }
 
 export async function fetchPageWithFirstHitRetry(
-  config: TunedConfig,
+  config: PageRequestConfig,
   fromMs: number,
   toMs: number,
   pageLimit: number,
@@ -123,7 +132,7 @@ function isTransientQueryError(err: unknown): boolean {
 // through here - page 0 (under the first-hit wrapper), sampling re-fetches, and narrowing
 // sub-windows alike - so the whole fan-out inherits transient resilience uniformly.
 export async function fetchPage(
-  config: TunedConfig,
+  config: PageRequestConfig,
   fromMs: number,
   toMs: number,
   pageLimit: number,
@@ -156,7 +165,7 @@ export async function fetchPage(
 }
 
 async function fetchPageOnce(
-  config: TunedConfig,
+  config: PageRequestConfig,
   fromMs: number,
   toMs: number,
   pageLimit: number,
