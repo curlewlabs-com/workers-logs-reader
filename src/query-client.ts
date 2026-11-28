@@ -1,8 +1,9 @@
 // The read of a window of Workers Observability events from the telemetry/query
 // API, paged to exhaustion and defended against the API's adaptive sampling.
 // Returns the events as one array, with the worst sampling level any page
-// reported. If a later chunk fails, PartialLogsQueryError keeps the chunks that
-// completed without letting an incomplete read look successful.
+// reported. A failed chunk throws so an incomplete read cannot look successful.
+// PartialLogsQueryError carries events when completed chunks contributed them to
+// the collected result.
 //
 // The guarantees below are stated for reading a whole UTC day of every Worker in
 // an account, which is what the client is sized for. `needle`, `filters` and
@@ -57,7 +58,6 @@
 // per-chunk traversal (one paginated pass) is NEVER time-boxed, so the deadline only drops heal
 // *attempts*, never a span's only read. The base pass and any request already in flight
 // can run past the deadline. A request failure during recovery can abort the current chunk.
-// PartialLogsQueryError can carry events from earlier completed chunks.
 // Only sampling the heal leaves unresolved - surviving the 1-minute floor, or still present when
 // the heal budget is spent - reaches the caller as abr_level > 1. Those are NOT the same signal,
 // so the result carries a `healBudgetExhausted` flag that distinguishes them: floor-survived

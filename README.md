@@ -173,9 +173,9 @@ choices, and [the request layer](src/query-request.ts) for HTTP retry defaults.
   to 1-minute windows: the volume is more than a query can read at full
   resolution, and Logpush is the way forward.
 
-A chunk that fails after earlier chunks succeeded throws
-`PartialLogsQueryError`, which carries the events already read and the range
-that failed. A failure before any event was read throws as itself.
+If a chunk fails after completed chunks contributed events to the collected
+result, `PartialLogsQueryError` carries those events and the failed range. If
+the collected result is still empty, the original error propagates.
 
 ### Inspect Cloudflare request failures
 
@@ -210,13 +210,14 @@ authentication flake.
 
 The deadline gates new healing requests and retries. Retries with backoff check
 the clock before and after the wait. If the deadline skips a sampled page's next
-sampling retry or cuts short a narrower scan, the collector keeps the earlier
-sampled result for that page or window.
+sampling retry, the current scan uses the last successful read of that page. If
+the deadline stops a narrower scan before a required page starts, the collector
+discards that scan and falls back to the earlier sampled read of the whole
+enclosing window.
 
 A request already in flight can finish after the deadline. If it fails and its
-retries are unavailable or exhausted, the read throws even during healing. A
-`PartialLogsQueryError` carries events from earlier completed chunks when the
-reader had collected any.
+retries are unavailable or exhausted, the read throws even during healing. See
+[What comes back](#what-comes-back) for the error and any retained events.
 
 The source files say why each step is what it is: `src/query-client.ts` for the
 read, `src/query-request.ts` for request retries, and `src/abr.ts` for the
