@@ -6,8 +6,8 @@ the end, and know whether what came back is complete.
 
 ## What it is
 
-A TypeScript library with no runtime dependency. Its one call, `queryLogEvents`,
-reads every event in a time window through Cloudflare's
+A TypeScript library with no runtime dependency. The collecting reader,
+`queryLogEvents`, reads every event in a time window through Cloudflare's
 [telemetry query API](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/):
 
 - in one-hour chunks, each paged to exhaustion with the API's keyset cursor;
@@ -103,6 +103,28 @@ if (failure !== null) {
 `partitionEventsByService(result.events)` groups the events by the Worker that
 emitted them, and `eventsToNdjson(events)` writes them one per line, ready to
 compress and store.
+
+### Count reported events
+
+Starting with v0.3.0, `queryLogEventCount` reads an inclusive time window with
+an optional literal needle and ANDed string equality filters. Supply a
+`readPage(body)` function that sends the events query to the telemetry endpoint
+and returns `interpretQueryResponse` of the decoded JSON. This keeps HTTP
+timeouts and transport retries with the caller. An optional `assertEvent` can
+reject an unexpected event, and an optional `isConclusive(count)` can stop once
+the observed events answer a question such as whether any match exists.
+
+- `full_resolution` counts what the API reported at full resolution, read to the
+  end.
+- `conclusive` carries the observed lower bound when the predicate ends the read
+  before full coverage.
+- `unresolved_sampled`, `unresolved_unknown_level` and `unresolved_budget`
+  report why the read could not answer. Budget results distinguish the deadline
+  from the page limit.
+
+The read uses `deadlineMs` on the same clock as `now` to budget adaptive
+sampling retries and the start of narrower slices. The caller's transport
+continues to govern in-flight requests.
 
 ### The token
 
