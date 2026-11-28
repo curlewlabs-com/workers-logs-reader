@@ -460,6 +460,12 @@ async function narrowSampledWindow(
   if (result.maxAbrLevel <= 1 || width === undefined) {
     return result;
   }
+  // A tile covering the whole window would repeat an already retried query at
+  // the same cost. Use windowEnd so a one-millisecond tail folded into the
+  // first tile also skips the rung.
+  if (windowEnd(fromMs, width, toMs) === toMs) {
+    return narrowSampledWindow(config, fromMs, toMs, result, rest);
+  }
   // Heal budget spent: do NOT fan this window out into sub-windows (the expensive rung). Return
   // the sampled full-window result as-is - its events are kept, and its abr_level > 1
   // propagates so the read still reports itself incomplete. Mark healBudgetExhausted
