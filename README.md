@@ -67,7 +67,7 @@ ships TypeScript source, so it needs a runtime or bundler that compiles
 TypeScript, such as Bun:
 
 ```sh
-bun add https://github.com/curlewlabs-com/workers-logs-reader/releases/download/v0.2.0/curlewlabs-com-workers-logs-reader-0.2.0.tgz
+bun add https://github.com/curlewlabs-com/workers-logs-reader/releases/download/v0.3.0/curlewlabs-com-workers-logs-reader-0.3.0.tgz
 ```
 
 The lockfile records the tarball's integrity, and each release is immutable.
