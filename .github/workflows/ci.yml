@@ -28,7 +28,7 @@ jobs:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
-      - uses: curlewlabs-com/ci-baseline/typed@cbfc55bacf706db72a5ab961639aac01d377977f # v0.3.15
+      - uses: curlewlabs-com/ci-baseline/typed@85d628a0758a9c976602f39223927736e8269c8d # v0.3.16
       - run: bun run test
       # The release asset is this tarball, so its file list is checked on every
       # change: the runtime sources, and no test file.
@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: curlewlabs-com/ci-baseline@cbfc55bacf706db72a5ab961639aac01d377977f # v0.3.15
+      - uses: curlewlabs-com/ci-baseline@85d628a0758a9c976602f39223927736e8269c8d # v0.3.16
 
   conclusion:
     # The one check branch protection requires, so the jobs above can be
